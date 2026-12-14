@@ -93,7 +93,7 @@ def main():
     with open(TEMPLATE, encoding="utf-8") as f:
         tpl = f.read()
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/").replace("<!--", "<\\!--")
-    title = html.escape(f"{data.get('meta', {}).get('name', 'Project')} · Onboarding Atlas")
+    title = html.escape(f"{data.get('meta', {}).get('name', 'Project')} · Codebase Waypoints")
     out = tpl.replace("/*__FONTS__*/", font_css()).replace("__ATLAS_TITLE__", title).replace("__ATLAS_JSON__", payload)
     dest = a.out or os.path.splitext(a.atlas)[0] + ".html"
     with open(dest, "w", encoding="utf-8") as f:

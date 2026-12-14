@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draft an onboarding atlas.json from a repository.
+"""Draft a Codebase Waypoints atlas.json from a repository.
 
 Stack-agnostic, stdlib-only (uses PyYAML when installed for IaC parsing).
 Finds what configuration *declares*; the agent enriches the rest.
@@ -683,6 +683,28 @@ def detect_serverless(atlas, files, owners_by_dir):
             atlas.prereq.append(f"Lambda runtime {runtime} ({rel})")
 
 
+def yaml_location_lookup(text, rel):
+    """Return a source reference for a YAML mapping key, or the file alone."""
+    try:
+        doc = yaml.compose(text, Loader=_Loader) if HAVE_YAML else None
+    except yaml.YAMLError:
+        doc = None
+
+    def location(*keys):
+        cur = doc
+        for key in keys:
+            if cur is None or not isinstance(cur, yaml.MappingNode):
+                return rel
+            matches = [(k, value) for k, value in cur.value
+                       if isinstance(k, yaml.ScalarNode) and k.value == key]
+            if len(matches) != 1:
+                return rel
+            mark, cur = matches[0]
+        return f"{rel}:{mark.start_mark.line + 1}" if keys else rel
+
+    return location
+
+
 def detect_cfn(atlas, files, owners_by_dir):
     for f in files:
         b = os.path.basename(f)
@@ -697,6 +719,7 @@ def detect_cfn(atlas, files, owners_by_dir):
         if not isinstance(docs, dict) or not isinstance(docs.get("Resources"), dict):
             continue
         rel = atlas.rel(f)
+        loc = yaml_location_lookup(txt, rel)
         atlas.found["cloudformation"] += 1
         sam = "Transform" in docs and "Serverless" in str(docs.get("Transform"))
         atlas.add_stack("AWS SAM" if sam else "CloudFormation")
@@ -727,26 +750,27 @@ def detect_cfn(atlas, files, owners_by_dir):
                 if not isinstance(ev, dict):
                     continue
                 et, ep = ev.get("Type"), ev.get("Properties") or {}
+                event_source = loc("Resources", lid, "Properties", "Events", ename)
                 if et in ("Api", "HttpApi"):
                     refs = logical_refs(ep.get("RestApiId") or ep.get("ApiId"), lid_map)
                     gid = lid_map[next(iter(refs))] if refs else atlas.node(f"{group}-implicit-api", "API Gateway (implicit)", "edge", "gateway", "aws", f"API Gateway {'HTTP' if et == 'HttpApi' else 'REST'}", rel, "declared", group)
                     method, path = str(ep.get("Method", "ANY")).upper(), ep.get("Path", "/")
-                    atlas.edge(gid, fid, "routes", f"{method} {path}", "declared", rel)
+                    atlas.edge(gid, fid, "routes", f"{method} {path}", "declared", event_source)
                     a = (ep.get("Auth") or {}).get("Authorizer")
-                    atlas.apis.append({"method": method, "path": path, "handler": fid, "auth": str(a or "see API default"), "description": ename, "source": rel})
+                    atlas.apis.append({"method": method, "path": path, "handler": fid, "auth": str(a or "see API default"), "description": ename, "source": event_source})
                 elif et in ("SQS", "SNS", "DynamoDB", "Kinesis", "S3", "EventBridgeRule", "CloudWatchEvent"):
                     refs = logical_refs(ep, lid_map)
                     for t in refs:
-                        atlas.edge(lid_map[t], fid, "triggers", et, "declared", rel)
+                        atlas.edge(lid_map[t], fid, "triggers", et, "declared", event_source)
                     if not refs and et in ("EventBridgeRule", "CloudWatchEvent"):
                         bid = atlas.node(f"{group}-eventbridge", "EventBridge", "messaging", "bus", "aws", "EventBridge", rel, "declared", group)
-                        atlas.edge(bid, fid, "triggers", ename, "declared", rel)
+                        atlas.edge(bid, fid, "triggers", ename, "declared", event_source)
                 elif et in ("Schedule", "ScheduleV2"):
                     sid = atlas.node(f"{group}-{lid}-schedule", f"Schedule {ep.get('Schedule') or ep.get('ScheduleExpression')}", "messaging", "schedule", "aws", "EventBridge schedule", rel, "declared", group)
-                    atlas.edge(sid, fid, "triggers", str(ep.get("Schedule") or ep.get("ScheduleExpression")), "declared", rel)
+                    atlas.edge(sid, fid, "triggers", str(ep.get("Schedule") or ep.get("ScheduleExpression")), "declared", event_source)
                 elif et == "Cognito":
                     for t in logical_refs(ep, lid_map):
-                        atlas.edge(lid_map[t], fid, "triggers", str(ep.get("Trigger")), "declared", rel)
+                        atlas.edge(lid_map[t], fid, "triggers", str(ep.get("Trigger")), "declared", event_source)
         for lid, r in res.items():
             if not isinstance(r, dict):
                 continue
@@ -1174,14 +1198,30 @@ def detect_code_layout(atlas, files):
 
 
 def git_remote(root):
-    cfg = os.path.join(root, ".git", "config")
-    m = re.search(r'\[remote "origin"\][^\[]*url\s*=\s*(\S+)', read(cfg))
-    if not m:
+    try:
+        url = subprocess.check_output(
+            ["git", "-C", root, "config", "--local", "--get", "remote.origin.url"],
+            text=True, stderr=subprocess.DEVNULL, timeout=4).strip()
+    except (OSError, subprocess.SubprocessError):
         return ""
-    url = m.group(1)
     url = re.sub(r"^git@([^:]+):", r"https://\1/", url)
-    url = re.sub(r"https://[^@/]+@", "https://", url)
-    return re.sub(r"\.git$", "", url)
+    url = re.sub(r"^(https?://)[^@/]+@", r"\1", url)
+    return re.sub(r"\.git$", "", url) if re.match(r"^https?://", url) else ""
+
+
+def git_source_metadata(root):
+    """Use a commit permalink only when tracked sources match that commit."""
+    def git(*args):
+        return subprocess.check_output(["git", "-C", root, *args],
+                                       text=True, stderr=subprocess.DEVNULL, timeout=4).strip()
+    try:
+        prefix = git("rev-parse", "--show-prefix").rstrip("/")
+        revision = git("rev-parse", "HEAD")
+        clean = not git("status", "--porcelain", "--untracked-files=no")
+        return {**({"repo_prefix": prefix} if prefix else {}),
+                **({"revision": revision} if clean else {})}
+    except (OSError, subprocess.SubprocessError):
+        return {}
 
 
 # --------------------------------------------------------------------------- post-processing
@@ -1285,6 +1325,7 @@ def build(root):
     setup = [s for s in atlas.setup if not (s["command"] in seen or seen.add(s["command"]))]
     out = {
         "meta": {"name": name, "summary": "", "repo": git_remote(atlas.root), "root": atlas.root,
+                 **git_source_metadata(atlas.root),
                  "generated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                  "stack": atlas.stack, "scanner_version": SCANNER_VERSION, "files_scanned": len(files)},
         "nodes": list(atlas.nodes.values()),

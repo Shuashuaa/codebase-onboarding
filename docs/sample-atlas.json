@@ -1,0 +1,456 @@
+{
+  "meta": {
+    "name": "AWS SAM Shopping Cart",
+    "summary": "Trace product lookup, cart updates and authenticated checkout through a small AWS SAM application. This is a read-only guide to public source code, not a deployed environment.",
+    "repo": "https://github.com/aws-samples/aws-sam-nested-stack-sample",
+    "revision": "86e635bcdc96d1520782ba5b0d40e7e0b9f4ada0",
+    "stack": [
+      "AWS SAM",
+      "API Gateway",
+      "Lambda",
+      "DynamoDB"
+    ]
+  },
+  "nodes": [
+    {
+      "id": "cart-api",
+      "label": "Cart API",
+      "kind": "gateway",
+      "layer": "edge",
+      "provider": "aws",
+      "tech": "API Gateway REST",
+      "source": [
+        "shoppingcart-service.yaml:55-72"
+      ],
+      "confidence": "declared",
+      "notes": "Routes cart requests to their handlers."
+    },
+    {
+      "id": "add-cart",
+      "label": "Add to cart",
+      "kind": "function",
+      "layer": "compute",
+      "provider": "aws",
+      "tech": "Lambda · Python",
+      "source": [
+        "shoppingcart-service.yaml:210-231",
+        "shopping-cart-service/add_to_cart.py:28"
+      ],
+      "confidence": "declared",
+      "notes": "Looks up the product and changes the cart quantity."
+    },
+    {
+      "id": "product-api",
+      "label": "Product API",
+      "kind": "gateway",
+      "layer": "edge",
+      "provider": "aws",
+      "tech": "API Gateway REST",
+      "source": [
+        "product-mock.yaml:40-45"
+      ],
+      "confidence": "declared",
+      "notes": "SAM creates an implicit API from the function event."
+    },
+    {
+      "id": "get-product",
+      "label": "Get product",
+      "kind": "function",
+      "layer": "compute",
+      "provider": "aws",
+      "tech": "Lambda · Python",
+      "source": [
+        "product-mock-service/get_product.py:19-36"
+      ],
+      "confidence": "declared",
+      "notes": "Looks up an item in the bundled product catalog."
+    },
+    {
+      "id": "cart-table",
+      "label": "Shopping cart table",
+      "kind": "table",
+      "layer": "data",
+      "provider": "aws",
+      "tech": "DynamoDB",
+      "source": [
+        "shoppingcart-service.yaml:387-409"
+      ],
+      "confidence": "declared",
+      "notes": "Stores cart items and product totals. Its stream includes old and new images."
+    },
+    {
+      "id": "stream-handler",
+      "label": "Cart stream handler",
+      "kind": "function",
+      "layer": "compute",
+      "provider": "aws",
+      "tech": "Lambda · Python",
+      "source": [
+        "shopping-cart-service/db_stream_handler.py:27-67"
+      ],
+      "confidence": "declared",
+      "notes": "Aggregates quantity changes and writes product totals back to the table."
+    },
+    {
+      "id": "cognito",
+      "label": "Cognito user pool",
+      "kind": "idp",
+      "layer": "identity",
+      "provider": "aws",
+      "tech": "Amazon Cognito",
+      "source": [
+        "auth.yaml:14-27"
+      ],
+      "confidence": "declared",
+      "notes": "Issues the tokens used by the cart API's Cognito authorizer."
+    },
+    {
+      "id": "checkout",
+      "label": "Checkout cart",
+      "kind": "function",
+      "layer": "compute",
+      "provider": "aws",
+      "tech": "Lambda · Python",
+      "source": [
+        "shoppingcart-service.yaml:283-307",
+        "shopping-cart-service/checkout_cart.py:23"
+      ],
+      "confidence": "declared",
+      "notes": "Handles the signed-in checkout route."
+    }
+  ],
+  "edges": [
+    {
+      "from": "cart-api",
+      "to": "add-cart",
+      "kind": "routes",
+      "label": "POST /cart",
+      "confidence": "declared",
+      "source": [
+        "shoppingcart-service.yaml:225-231"
+      ]
+    },
+    {
+      "from": "add-cart",
+      "to": "product-api",
+      "kind": "calls",
+      "label": "GET /product/{product_id}",
+      "confidence": "declared",
+      "source": [
+        "shopping-cart-service/add_to_cart.py:52-53",
+        "shopping-cart-service/utils.py:15-19"
+      ]
+    },
+    {
+      "from": "product-api",
+      "to": "get-product",
+      "kind": "routes",
+      "label": "GET /product/{product_id}",
+      "confidence": "declared",
+      "source": [
+        "product-mock.yaml:40-45"
+      ]
+    },
+    {
+      "from": "add-cart",
+      "to": "cart-table",
+      "kind": "writes",
+      "label": "Update cart quantity",
+      "confidence": "declared",
+      "source": [
+        "shoppingcart-service.yaml:28-30",
+        "shopping-cart-service/add_to_cart.py:92-104"
+      ]
+    },
+    {
+      "from": "cart-table",
+      "to": "stream-handler",
+      "kind": "triggers",
+      "label": "DynamoDB stream invokes Lambda",
+      "confidence": "declared",
+      "source": [
+        "shoppingcart-service.yaml:378-385"
+      ]
+    },
+    {
+      "from": "stream-handler",
+      "to": "cart-table",
+      "kind": "writes",
+      "label": "Update product totals",
+      "confidence": "declared",
+      "source": [
+        "shopping-cart-service/db_stream_handler.py:61-67"
+      ]
+    },
+    {
+      "from": "cart-api",
+      "to": "cognito",
+      "kind": "authorizes",
+      "label": "Checkout token validation",
+      "confidence": "declared",
+      "source": [
+        "shoppingcart-service.yaml:67-72",
+        "shoppingcart-service.yaml:303-307",
+        "auth.yaml:36-41"
+      ]
+    },
+    {
+      "from": "cart-api",
+      "to": "checkout",
+      "kind": "routes",
+      "label": "POST /cart/checkout",
+      "confidence": "declared",
+      "source": [
+        "shoppingcart-service.yaml:299-307"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "add-item",
+      "name": "Add an item to the cart",
+      "trigger": "POST /cart",
+      "steps": [
+        {
+          "from": "cart-api",
+          "to": "add-cart",
+          "action": "Dispatch to the handler",
+          "source": "shoppingcart-service.yaml:225-231"
+        },
+        {
+          "from": "add-cart",
+          "to": "product-api",
+          "action": "Look up the product",
+          "source": "shopping-cart-service/utils.py:15-19"
+        },
+        {
+          "from": "product-api",
+          "to": "get-product",
+          "action": "Find it by product ID",
+          "source": "product-mock-service/get_product.py:21-30"
+        },
+        {
+          "from": "add-cart",
+          "to": "cart-table",
+          "action": "Update the quantity",
+          "source": "shopping-cart-service/add_to_cart.py:92-104"
+        }
+      ]
+    },
+    {
+      "id": "update-totals",
+      "name": "Update product totals",
+      "trigger": "A cart item changes",
+      "steps": [
+        {
+          "from": "cart-table",
+          "to": "stream-handler",
+          "action": "Read the change from the stream",
+          "source": "shoppingcart-service.yaml:378-385"
+        },
+        {
+          "from": "stream-handler",
+          "to": "cart-table",
+          "action": "Write the net quantity change",
+          "source": "shopping-cart-service/db_stream_handler.py:52-67"
+        }
+      ]
+    },
+    {
+      "id": "checkout",
+      "name": "Check out as a signed-in user",
+      "trigger": "POST /cart/checkout",
+      "steps": [
+        {
+          "from": "cart-api",
+          "to": "cognito",
+          "action": "Check the token with the user-pool authorizer",
+          "source": "shoppingcart-service.yaml:67-72"
+        },
+        {
+          "from": "cart-api",
+          "to": "checkout",
+          "action": "Invoke the checkout handler",
+          "source": "shoppingcart-service.yaml:299-307"
+        }
+      ]
+    }
+  ],
+  "apis": [
+    {
+      "method": "POST",
+      "path": "/cart",
+      "handler": "add-cart",
+      "auth": "Accepts anonymous requests",
+      "description": "Add a product to a cart.",
+      "source": "shoppingcart-service.yaml:225-231"
+    },
+    {
+      "method": "POST",
+      "path": "/cart/checkout",
+      "handler": "checkout",
+      "auth": "Cognito authorizer",
+      "description": "Checkout for signed-in users.",
+      "source": "shoppingcart-service.yaml:299-307"
+    },
+    {
+      "method": "GET",
+      "path": "/product/{product_id}",
+      "handler": "get-product",
+      "description": "Look up a product by ID.",
+      "source": "product-mock.yaml:40-45"
+    }
+  ],
+  "tour": [
+    {
+      "title": "Start with the cart API",
+      "body": "Click Cart API and open the source link under its outgoing POST /cart connection.",
+      "focus": [
+        "cart-api"
+      ]
+    },
+    {
+      "title": "Follow the product lookup",
+      "body": "Select Add to cart to trace the outgoing HTTP request and the table update.",
+      "focus": [
+        "add-cart",
+        "product-api"
+      ]
+    },
+    {
+      "title": "Inspect the stream",
+      "body": "Select Shopping cart table to see which function processes changes.",
+      "focus": [
+        "cart-table",
+        "stream-handler"
+      ]
+    }
+  ],
+  "gaps": [
+    "The repository documents a Prod stage, but a deployed endpoint and environment ownership are outside this source-only demo."
+  ],
+  "auth": {
+    "summary": "The cart API uses its Cognito user-pool authorizer for checkout. Adding an item can also work anonymously.",
+    "providers": [
+      "cognito"
+    ],
+    "token": "Cognito user-pool JWT",
+    "verified_at": [
+      "cart-api"
+    ]
+  },
+  "data": {
+    "entities": [
+      {
+        "name": "Cart item",
+        "store": "cart-table",
+        "keys": "pk: user#<sub> or cart#<id>; sk: product#<id>",
+        "owner": "add-cart",
+        "access_patterns": [
+          "Add a product or adjust its quantity",
+          "Expire unused items by expirationTime"
+        ]
+      },
+      {
+        "name": "Product total",
+        "store": "cart-table",
+        "keys": "pk: product#<id>; sk: totalquantity",
+        "owner": "stream-handler",
+        "access_patterns": [
+          "Aggregate new and old stream records"
+        ]
+      }
+    ]
+  },
+  "code": {
+    "layout": "Root SAM template plus separate Cognito, product mock and shopping cart stacks. The two services keep their Python handlers in separate folders.",
+    "entry_points": [
+      {
+        "path": "template.yml",
+        "purpose": "Declare nested applications and order their dependencies."
+      },
+      {
+        "path": "shopping-cart-service/add_to_cart.py:28",
+        "purpose": "Handle POST /cart."
+      },
+      {
+        "path": "shopping-cart-service/db_stream_handler.py:27",
+        "purpose": "Process DynamoDB stream events."
+      },
+      {
+        "path": "product-mock-service/get_product.py:21",
+        "purpose": "Look up a product by ID."
+      }
+    ]
+  },
+  "run": {
+    "prerequisites": [
+      "AWS account and AWS SAM CLI"
+    ],
+    "setup": [
+      {
+        "step": "Build the SAM application",
+        "command": "sam build",
+        "notes": "Documented by the sample; not executed for this atlas."
+      }
+    ],
+    "environments": [
+      {
+        "name": "Prod",
+        "deploy": "Cart API stage from the SAM template",
+        "notes": "No live endpoint was discovered or accessed."
+      }
+    ],
+    "config": [
+      {
+        "key": "TABLE_NAME",
+        "where": "shoppingcart-service.yaml:28-30",
+        "secret": false,
+        "purpose": "Names the cart table used by Lambda."
+      },
+      {
+        "key": "PRODUCT_SERVICE_URL",
+        "where": "shoppingcart-service.yaml:294-297",
+        "secret": false,
+        "purpose": "Base URL for product lookup."
+      }
+    ]
+  },
+  "operate": {
+    "logs": [
+      {
+        "what": "Cart API request logs",
+        "where": "CloudWatch; API Gateway method settings in shoppingcart-service.yaml"
+      }
+    ],
+    "metrics": [
+      {
+        "what": "Cart API request metrics",
+        "where": "API Gateway / CloudWatch, enabled in the SAM method settings"
+      }
+    ],
+    "runbooks": [
+      {
+        "symptom": "Add to cart returns 404",
+        "check": "Confirm the product ID exists in the mock product catalog.",
+        "fix": "Use a listed product ID before retrying."
+      }
+    ]
+  },
+  "context": {
+    "glossary": [
+      {
+        "term": "SAM",
+        "meaning": "AWS Serverless Application Model; defines serverless resources in a template."
+      },
+      {
+        "term": "Nested stack",
+        "meaning": "A separately defined stack deployed as part of a parent application."
+      },
+      {
+        "term": "Stream image",
+        "meaning": "Snapshot of a DynamoDB item before or after an update."
+      }
+    ]
+  }
+}
