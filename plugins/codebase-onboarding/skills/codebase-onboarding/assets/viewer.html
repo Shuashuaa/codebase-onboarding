@@ -156,6 +156,7 @@ tbody tr:hover{background:var(--sub)}
 .detail .kv b{color:var(--muted);font-weight:400}
 .detail ul{padding-left:0;list-style:none;margin:6px 0}
 .detail li{padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.edge-source{color:var(--muted);margin:4px 0 0 12px;overflow-wrap:anywhere}
 .detail .sec{font-size:12px;font-weight:500;color:var(--muted);margin-top:18px}
 .linkish{cursor:pointer}
 .linkish .chip{transition:border-color .15s,background .15s}
@@ -205,7 +206,7 @@ ol.setup li::before{content:counter(st);width:28px;height:28px;border-radius:50%
 </head>
 <body>
 <header>
-  <div class="brand"><span class="avatar" aria-hidden="true"></span><h1 id="title"></h1><span class="slash" aria-hidden="true">/</span><small>Onboarding</small></div>
+  <div class="brand"><span class="avatar" aria-hidden="true"></span><h1 id="title"></h1><span class="slash" aria-hidden="true">/</span><small>Codebase Waypoints</small></div>
   <div class="hspace"></div>
   <div class="search">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -248,13 +249,37 @@ document.getElementById("theme").onclick = ()=>{
 };
 
 /* ---------- helpers ---------- */
+function repoURL(value){
+  try {
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
+    return url;
+  } catch { return null; }
+}
+const repo = repoURL(meta.repo);
 function srcLink(p){
   if(!p) return "";
-  const path = String(p).replace(/^\.\//,"");
-  let href = "";
-  if(meta.repo && /^https?:/.test(meta.repo) && !/^https?:/.test(path)) href = meta.repo.replace(/\/$/,"") + "/blob/HEAD/" + path;
-  const ed = meta.root && !/^https?:/.test(path) ? `vscode://file/${meta.root.replace(/\/$/,"")}/${path}` : "";
-  return `<span class="src">${href?`<a href="${esc(href)}" target="_blank" rel="noopener">${esc(path)}</a>`:`<code>${esc(path)}</code>`}${ed?` <a href="${esc(ed)}" title="Open in VS Code">↗</a>`:""}</span>`;
+  const label = String(p).replace(/^\.\//,"");
+  const [, path, first, last] = /^(.*?):([1-9]\d*)(?:-([1-9]\d*))?$/.exec(label) || [, label];
+  const parts = path.split("/");
+  const relative = path && !/[:\\]/.test(path) && parts.every(x=>x && x!=="." && x!=="..");
+  let href="", ed="";
+  if (relative && repo) {
+    const revision = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(meta.revision||"") ? meta.revision : "HEAD";
+    const prefix = String(meta.repo_prefix||"").split("/").filter(Boolean);
+    if (prefix.every(x=>x!=="." && x!=="..")) {
+      const file = [...prefix,...parts].map(encodeURIComponent).join("/");
+      const gitlab = repo.hostname === "gitlab.com";
+      const fragment = first ? "#L"+first+(last?(gitlab?"-":"-L")+last:"") : "";
+      href = repo.origin+repo.pathname.replace(/\/$/,"")+(gitlab?"/-/blob/":"/blob/")+revision+"/"+file+fragment;
+    }
+  }
+  if (relative && meta.root && /^(?:\/|[A-Za-z]:[/\\])/.test(meta.root)) {
+    const base = String(meta.root).replace(/\\/g,"/").replace(/\/$/,"");
+    const full = (base.startsWith("/")?base:"/"+base)+"/"+path;
+    ed = "vscode://file"+full.split("/").map((segment,i)=>i===1 && /^[A-Za-z]:$/.test(segment)?segment:encodeURIComponent(segment)).join("/")+(first?":"+first:"");
+  }
+  return `<span class="src">${href?`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`:`<code>${esc(label)}</code>`}${ed?` <a href="${esc(ed)}" aria-label="Open ${esc(label)} in VS Code" title="Open in VS Code">↗</a>`:""}</span>`;
 }
 function nodeRef(id){
   const n = byId[id];
@@ -317,7 +342,7 @@ function renderOverview(el){
   const inferred = nodes.filter(n=>n.confidence==="inferred").length + edges.filter(e=>e.confidence==="inferred").length;
   el.innerHTML = `
     <h2>${esc(meta.name||"Project")}</h2>
-    <p class="lede">${meta.generated_at?`Generated ${esc(meta.generated_at.slice(0,10))}`:""}${meta.repo?` · <a href="${esc(meta.repo)}" target="_blank" rel="noopener">${esc(meta.repo.replace(/^https?:\/\//,""))}</a>`:""}${inferred?` · ${inferred} inferred items shown dashed`:""}</p>
+    <p class="lede">${meta.generated_at?`Generated ${esc(meta.generated_at.slice(0,10))}`:""}${repo?` · <a href="${esc(repo.href)}" target="_blank" rel="noopener noreferrer">${esc(repo.host+repo.pathname)}</a>`:""}${inferred?` · ${inferred} inferred items shown dashed`:""}</p>
     ${meta.summary?`<p class="summary">${esc(meta.summary)}</p>`:`<p class="callout">No summary yet — add <code>meta.summary</code>.</p>`}
     ${arr(meta.stack).length?`<div class="chips" style="margin-top:14px">${arr(meta.stack).map(s=>`<span class="chip">${esc(s)}</span>`).join("")}</div>`:""}
     <div class="tiles">${stats.map(s=>`<div class="tile" data-goto="${s[0]}"><b>${s[1]}</b><small>${s[2]}</small></div>`).join("")}</div>
@@ -426,7 +451,7 @@ function drawMap(){
     const p=L.pos[n.id];
     const label = n.label.length>26 ? n.label.slice(0,25)+"…" : n.label;
     const t2 = (n.tech||n.kind||"").length>32 ? (n.tech||n.kind).slice(0,31)+"…" : (n.tech||n.kind||"");
-    h += `<g class="node ${esc(n.confidence||"")}" data-id="${esc(n.id)}" transform="translate(${p.x},${p.y})"><title>${esc(n.label)}${n.notes?"\n"+esc(n.notes):""}</title>
+    h += `<g class="node ${esc(n.confidence||"")}" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${esc(n.label)}" transform="translate(${p.x},${p.y})"><title>${esc(n.label)}${n.notes?"\n"+esc(n.notes):""}</title>
       <rect class="box" width="${NW}" height="${NH}" rx="8"/><rect class="bar" width="5" height="${NH-20}" x="10" y="10" rx="2.5" style="fill:${lcol(n.layer)}"/>
       <text x="24" y="24" font-size="13" font-weight="700">${esc(label)}</text><text class="t2" x="24" y="40">${esc(t2)}</text></g>`;
   });
@@ -434,6 +459,7 @@ function drawMap(){
   svg.innerHTML = h;
   svg.querySelectorAll(".node").forEach(g=>{
     g.addEventListener("click",ev=>{ ev.stopPropagation(); selectNode(g.dataset.id); });
+    g.addEventListener("keydown",ev=>{ if(ev.key==="Enter" || ev.key===" "){ ev.preventDefault(); selectNode(g.dataset.id); } });
     g.addEventListener("mouseenter",()=>{ if(!mapState.sel) hilite([g.dataset.id]); });
     g.addEventListener("mouseleave",()=>{ if(!mapState.sel) hilite(null); });
   });
@@ -470,7 +496,8 @@ function selectNode(id, center){
   const apis = arr(A.apis).filter(a=>a.handler===id);
   const ents = arr(data.entities).filter(e=>e.store===id);
   const flows = arr(A.flows).filter(f=>arr(f.steps).some(s=>s.from===id||s.to===id));
-  const eli = (e,other,dir)=>`<li>${dir} ${nodeRef(other)} <span style="color:var(--muted)">${esc(e.kind||"")}${e.label?" · "+esc(e.label):""}</span> ${e.confidence==="inferred"?conf("inferred"):""}</li>`;
+  const eli = (e,other,dir)=>`<li>${dir} ${nodeRef(other)} <span style="color:var(--muted)">${esc(e.kind||"")}${e.label?" · "+esc(e.label):""}</span> ${conf(e.confidence)}
+    <div class="edge-source">${arr(e.source).length?`Sources: ${arr(e.source).map(srcLink).join(" · ")}`:"No source recorded"}</div></li>`;
   document.getElementById("detail").innerHTML = `
     <div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><h4>${esc(n.label)}</h4>${conf(n.confidence)}</div>
     <div class="kv"><b>Layer</b><span><span class="chip"><span class="dot" style="background:${lcol(n.layer)}"></span>${esc(n.layer)}</span></span>

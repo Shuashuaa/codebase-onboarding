@@ -24,12 +24,13 @@ Every top-level key is optional except `meta` and `nodes`. Empty sections are hi
   "summary": "One paragraph: what the system does and for whom.",
   "repo": "https://github.com/org/ai-skill",
   "root": "/abs/path/at/scan/time",
+  "revision": "86e635bcdc96d1520782ba5b0d40e0b9f4ada0",
   "generated_at": "2026-10-28T08:00:00Z",
   "stack": ["Next.js", "AWS Cognito", "API Gateway", "Lambda", "DynamoDB"],
   "scanner_version": "1"
 }
 ```
-`root` enables "open in editor" links in the viewer (vscode://file/...). Omit it if the atlas will be shared outside the dev's machine.
+`root` enables "open in editor" links in the viewer (vscode://file/...). Omit it if the atlas will be shared outside the dev's machine. `revision` pins repository source links to a full Git commit when available; omit it for a moving `HEAD` link. `repo_prefix` is the path from the Git root to the scanned folder (omit when scanning the whole repository).
 
 ## nodes
 ```json
@@ -68,9 +69,11 @@ Every top-level key is optional except `meta` and `nodes`. Empty sections are hi
 
 ## edges
 ```json
-{ "from": "web-app", "to": "cognito", "kind": "authenticates", "label": "SRP login → JWT", "confidence": "declared", "source": ["web/src/lib/auth.ts"] }
+{ "from": "web-app", "to": "cognito", "kind": "authenticates", "label": "SRP login → JWT", "confidence": "declared", "source": ["web/src/lib/auth.ts:42-49"] }
 ```
 `kind`: `calls`, `authenticates`, `authorizes`, `routes`, `invokes`, `reads`, `writes`, `reads-writes`, `publishes`, `subscribes`, `triggers`, `depends-on`.
+
+Connection sources accept a repository-relative path, optionally followed by `:line` or `:start-end` (one-based). Keep path-only sources if the line is unknown; do not guess one. The details panel shows a source for both incoming and outgoing connections.
 
 ## flows
 Ordered steps between node ids. Rendered as sequence diagrams.

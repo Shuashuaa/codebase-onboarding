@@ -1,10 +1,20 @@
-# codebase-onboarding
+# Codebase Waypoints
 
-A Claude skill that turns any codebase into an interactive onboarding map: services, auth, request flows, data, APIs and setup, in one offline HTML page.
+A Claude skill that turns a codebase into an interactive map for new teammates: services, auth, request flows, data, APIs and setup, in one offline HTML page.
 
 New to a project? Ask Claude *"I'm new to this repo. Map how it fits together."* and get `docs/onboarding/atlas.html`: a page you can open in any browser, commit, and share with the next new teammate.
 
-![codebase-onboarding demo: overview, service map, flows and API catalog](docs/demo.gif)
+**[Open the sample map](https://shuashuaa.github.io/codebase-onboarding/sample-atlas.html#map)** · [Download the HTML for offline use](https://raw.githubusercontent.com/Shuashuaa/codebase-onboarding/main/docs/sample-atlas.html) (save the linked file, then open it in your browser).
+
+In **Service map**, select **Cart API** and open the source link under **Outgoing → Add to cart**. It takes you to the exact SAM route at the commit used for the sample. No Claude or AWS account is needed to explore the atlas.
+
+### Watch the full walkthrough
+
+![Codebase Waypoints walkthrough: install the Claude skill, ask Claude to map the repo, open the generated HTML, explore all ten tabs, and verify a connection against source](docs/demo.gif)
+
+1. **Install and generate:** Add the plugin in Claude Code, then ask it to map the repository you have open.
+2. **Explore:** Open the generated HTML. Start with the guided tour, then select a node to see what it connects to and follow its source links.
+3. **Trace and share:** Follow a request through **Flows**, search for anything by name, and share the offline HTML with the next teammate.
 
 > **Disclaimer:** The demo and screenshots show an atlas generated from [aws-samples/aws-sam-nested-stack-sample](https://github.com/aws-samples/aws-sam-nested-stack-sample), a public AWS sample repository (Apache-2.0). It is used only to demonstrate what this skill produces on a real codebase. This project is not affiliated with or endorsed by Amazon Web Services, and no code from that repository is included here.
 
@@ -23,7 +33,7 @@ New to a project? Ask Claude *"I'm new to this repo. Map how it fits together."*
 | **Operate** | Logs, alarms, symptom → check → fix runbooks |
 | **Context** | Glossary, owners, decisions, hotspots |
 
-Every component and connection is marked **declared** (found in config or code) or **inferred** (Claude's reasoned guess, drawn dashed). Anything the repo can't answer becomes an open question instead of a made-up fact.
+Every component and connection is marked **declared** (found in config or code) or **inferred** (Claude's reasoned guess, drawn dashed). Each connection lists its supporting sources; links jump to exact lines where available. Anything the repo can't answer becomes an open question instead of a made-up fact.
 
 ![Service map of the aws-sam-nested-stack-sample repo](docs/preview-map.png)
 
@@ -87,9 +97,19 @@ python3 scripts/render.py <atlas.json>                  # build atlas.html
 
 On Windows, use `py` in place of `python3`.
 
+### Maintain the sample map
+
+Edit `docs/sample-atlas.json`, then regenerate the checked-in offline demo:
+
+```bash
+python3 plugins/codebase-onboarding/skills/codebase-onboarding/scripts/render.py docs/sample-atlas.json
+```
+
+To enable the README's browser demo on GitHub, set **Settings → Pages → Deploy from a branch → main /docs**. The download works independently of Pages.
+
 ## Privacy
 
-Everything runs locally. The generated page makes no network requests. Environment variable **names** are recorded; values never are.
+Everything runs locally. The generated page loads without any network requests. Source links only go online when clicked. Environment variable **names** are recorded; values never are.
 
 ## License
 
