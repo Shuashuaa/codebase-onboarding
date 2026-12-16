@@ -8,9 +8,9 @@ New to a project? Ask Claude *"I'm new to this repo. Map how it fits together."*
 
 In **Service map**, select **Cart API** and open the source link under **Outgoing → Add to cart**. It takes you to the exact SAM route at the commit used for the sample. No Claude or AWS account is needed to explore the atlas.
 
-### Watch the full walkthrough
+### See how it works
 
-![Codebase Waypoints walkthrough: install the Claude skill, ask Claude to map the repo, open the generated HTML, explore all ten tabs, and verify a connection against source](docs/demo.gif)
+![Codebase Waypoints in under a minute: guessing across open files on day one, asking Claude to map the repo, the service map drawing its connections, hovering components to see what each one connects to, tracing the add-to-cart flow, and opening a source link at the exact lines](docs/demo.gif)
 
 1. **Install and generate:** Add the plugin in Claude Code, then ask it to map the repository you have open.
 2. **Explore:** Open the generated HTML. Start with the guided tour, then select a node to see what it connects to and follow its source links.
